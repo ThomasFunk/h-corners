@@ -22,7 +22,6 @@ dist/
 htmlcov/
 
 # ---- IDE / editor ----
-.vscode/
 .idea/
 
 # ---- OS files ----

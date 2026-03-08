@@ -2,7 +2,7 @@
 __author__ = 'Thomas Funk'
 __coauthors__ = 'Github Copilot & Gemini'
 __date__ = "2026/03/08"
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 import argparse
 import atexit

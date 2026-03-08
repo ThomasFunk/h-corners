@@ -3,6 +3,8 @@
 A lightweight standalone hot-corners tool for Labwc (Wayland),
 inspired by modern desktop workflows.
 
+Currently it's a work in progress and will change frequently.
+
 ## Features
 - **Dwell Time:** Configurable wait time before a corner action triggers.
 - **Visual Feedback:** A subtle “Wi-Fi-wave” style animation while hovering
@@ -73,6 +75,24 @@ Optional with detailed logs:
 Important config options in `hcorners.conf`:
 - `hit_size` (Global): minimum effective corner size (more reliable detection with small `size` values)
 - `verbose` (Global): detailed runtime logs without CLI flag
+
+## Development
+
+Local development workflow:
+
+```bash
+cd ~/workset/h-corners
+source venv/bin/activate
+pip install -r requirements.txt
+python hcorners.py -c hcorners.conf -l startlog.txt --verbose
+```
+
+Useful checks:
+
+```bash
+python -m py_compile hcorners.py
+python -c "import cairo, pywayland; print('deps ok')"
+```
 
 ## Troubleshooting
 

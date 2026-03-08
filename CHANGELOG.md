@@ -12,6 +12,19 @@ The format is based on Keep a Changelog.
 
 - No unreleased changes yet.
 
+## [0.1.1] - 2026-03-08
+
+### Changed
+- Track the `.vscode/` folder in the repository to reduce setup/documentation overhead.
+- Simplified debug launch environment in `.vscode/launch.json` by removing user-specific Wayland path/socket values.
+
+### Removed
+- Removed unnecessary `.vscode/tasks.json` from the repository setup.
+
+### Documentation
+- Added a `Development` section to the README with a practical local workflow and quick checks.
+- Added a short work-in-progress note to the README introduction.
+
 ## [0.1.0] - 2026-03-08
 
 ### Added
