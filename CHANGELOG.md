@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on Keep a Changelog.
+
+## Release Notes
+
+`0.1.0` is the first tagged project baseline.
+
+## [Unreleased]
+
+- No unreleased changes yet.
+
+## [0.1.0] - 2026-03-08
+
+### Added
+- Full Wayland-only runtime path using `wl_compositor`, `wl_shm`, and `zwlr_layer_shell_v1`.
+- Corner wave rendering via shared memory buffers and Cairo.
+- Runtime logging to file with tee behavior (`-l/--log`) and optional verbose mode (`--verbose` / `[Global].verbose`).
+- Configurable `hit_size` fallback to improve corner hit reliability on very small corner sizes.
+- Configurable warning color behavior before trigger (`warning_color`, `warning_threshold`).
+
+### Changed
+- Switched hot-corner input handling to a full-screen input surface with corner-region detection for more consistent behavior across compositors/nested sessions.
+- Updated default launch flow to use explicit config path support (`-c/--config`) and project-local defaults.
+- Standardized user-facing text and docs in English.
+
+### Fixed
+- Resolved virtual environment interpreter path mismatch in editor/debug setup (`venv` vs `.venv`).
+- Removed GI Cairo typelib import issue from runtime path.
+- Improved Wayland socket probing/fallback behavior and startup diagnostics.
+- Corrected wave behavior to stop after trigger and show warning color shortly before execution.
+
+### Removed
+- Removed GTK/GI runtime dependency from the active application path.
+- Removed `PyGObject` from Python requirements.
+- Removed GTK/GObject-Introspection related installation and troubleshooting steps from docs.
+
+### Documentation
+- Reworked installation instructions to be distro-neutral.
+- Added troubleshooting and quick-check sections for Python/Cairo/Wayland validation.
+- Documented key config options (`hit_size`, `verbose`) and verbose startup usage.
+
