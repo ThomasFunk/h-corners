@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 __author__ = 'Thomas Funk'
 __coauthors__ = 'Github Copilot & Gemini'
-__date__ = "2026/03/08"
-__version__ = "0.1.1"
+__date__ = "2026/03/21"
+__version__ = "0.2.0"
 
 import argparse
 import atexit
@@ -10,7 +10,9 @@ import configparser
 import math
 import mmap
 import os
+import json
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -34,6 +36,7 @@ from protocols.wayland.zwlr_layer_surface_v1 import ZwlrLayerSurfaceV1
 
 DEFAULT_CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'hcorners.conf')
 DEFAULT_LOG_PATH = os.path.join(os.path.dirname(__file__), 'startlog.txt')
+DEFAULT_NSD_SOCKET_PATH = '/tmp/nsd.sock'
 
 CORNER_ANCHORS = {
     'top_left': int(ZwlrLayerSurfaceV1.anchor.top | ZwlrLayerSurfaceV1.anchor.left),
@@ -68,6 +71,28 @@ class TeeStream:
 
     def isatty(self):
         return getattr(self.original_stream, 'isatty', lambda: False)()
+
+
+class NsdClient:
+    """Minimal Unix Domain Socket client for relaying corner triggers to nsd."""
+
+    def __init__(self, socket_path, timeout=0.25):
+        self.socket_path = socket_path
+        self.timeout = timeout
+
+    def send_message(self, message):
+        try:
+            encoded = json.dumps(message).encode('utf-8') + b'\n'
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout)
+                client.connect(self.socket_path)
+                client.sendall(encoded)
+            return True
+        except FileNotFoundError:
+            print(f'[nsd] socket not found: {self.socket_path}')
+        except Exception as exc:
+            print(f'[nsd] send failed: {exc}')
+        return False
 
 
 def setup_log_tee(log_path):
@@ -262,24 +287,22 @@ class HotCornerArea:
 
     def update(self, now_s: float):
         if not self.hovered:
-            return False
+            return None
 
         elapsed_ms = (now_s - self.start_time) * 1000.0
         if elapsed_ms >= self.dwell_time and not self.command_fired:
             self.command_fired = True
-            if self.command:
-                print(f'[{self.name}] trigger -> {self.command}')
-                try:
-                    subprocess.Popen(self.command, shell=True)
-                except Exception as exc:
-                    print(f'[{self.name}] command failed: {exc}')
-            else:
-                print(f'[{self.name}] trigger without command')
             self.hovered = False
             self.needs_redraw = True
-            return True
+            return {
+                'corner': self.corner,
+                'name': self.name,
+                'command': self.command,
+                'dwell_time': self.dwell_time,
+                'triggered_at': now_s,
+            }
 
-        return True
+        return None
 
 
 class HCornersApp:
@@ -309,12 +332,24 @@ class HCornersApp:
         self.layer_surface_to_area = {}
         self.current_hover_area = None
 
+        daemon_cfg = self.config['Daemon'] if self.config.has_section('Daemon') else {}
+        self.nsd_enabled = self._parse_bool(daemon_cfg.get('enabled', 'false'))
+        self.nsd_socket_path = daemon_cfg.get('socket_path', DEFAULT_NSD_SOCKET_PATH).strip() or DEFAULT_NSD_SOCKET_PATH
+        self.nsd_relay_action = daemon_cfg.get('relay_action', 'hotcorner.trigger').strip() or 'hotcorner.trigger'
+        self.nsd_fallback_to_local = self._parse_bool(daemon_cfg.get('fallback_to_local_command', 'true'))
+        self.nsd_client = NsdClient(self.nsd_socket_path) if self.nsd_enabled else None
+
         self.registry.dispatcher['global'] = self._registry_global
 
         global_cfg = self.config['Global'] if self.config.has_section('Global') else self.config.defaults()
         config_verbose = self._parse_bool(global_cfg.get('verbose', 'false'))
         self.verbose = bool(cli_verbose or config_verbose)
         print(f'Logging verbosity: {"verbose" if self.verbose else "normal"}')
+        if self.nsd_enabled:
+            print(
+                f"nsd relay enabled: socket={self.nsd_socket_path} "
+                f"action={self.nsd_relay_action} fallback_local={self.nsd_fallback_to_local}"
+            )
         self.corner_areas = []
         self.corner_by_name = {}
         corners = [
@@ -667,9 +702,47 @@ class HCornersApp:
         for area in self.corner_areas:
             if not area.enabled:
                 continue
-            area.update(now_s)
+            trigger_payload = area.update(now_s)
+            if trigger_payload is not None:
+                self._handle_corner_trigger(area, trigger_payload)
             if force or area.hovered or area.needs_redraw:
                 self._render_wave(area, now_s)
+
+    def _relay_corner_trigger(self, area: HotCornerArea, payload):
+        if not self.nsd_client:
+            return False
+
+        message = {
+            'src': 'h-corners',
+            'type': 'command',
+            'action': self.nsd_relay_action,
+            'payload': payload,
+        }
+        if self.nsd_client.send_message(message):
+            print(f'[{area.name}] relayed to nsd -> {self.nsd_relay_action}')
+            return True
+        return False
+
+    def _execute_local_command(self, area: HotCornerArea):
+        if area.command:
+            print(f'[{area.name}] trigger -> {area.command}')
+            try:
+                subprocess.Popen(area.command, shell=True)
+            except Exception as exc:
+                print(f'[{area.name}] command failed: {exc}')
+        else:
+            print(f'[{area.name}] trigger without command')
+
+    def _handle_corner_trigger(self, area: HotCornerArea, payload):
+        relayed = self._relay_corner_trigger(area, payload)
+        if not self.nsd_enabled:
+            self._execute_local_command(area)
+            return
+        if not relayed and self.nsd_fallback_to_local:
+            print(f'[{area.name}] nsd relay unavailable, using local fallback')
+            self._execute_local_command(area)
+        elif not relayed:
+            print(f'[{area.name}] nsd relay failed and local fallback is disabled')
 
     def run(self):
         def dispatch_loop():

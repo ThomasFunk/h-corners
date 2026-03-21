@@ -7,10 +7,26 @@ The format is based on Keep a Changelog.
 ## Release Notes
 
 `0.1.0` is the first tagged project baseline.
+`0.2.0` introduces optional IPC relay integration with `nsd`.
 
 ## [Unreleased]
 
 - No unreleased changes yet.
+
+## [0.2.0] - 2026-03-21
+
+### Added
+- Optional `nsd` relay support in `hcorners.py`:
+  - corner triggers can be sent to `nsd` over the Unix Domain Socket instead of being executed locally.
+  - new `[Daemon]` config section with `enabled`, `socket_path`, `relay_action`, and `fallback_to_local_command`.
+- IPC test coverage for relay/client behavior in `tests/test_ipc_client.py`.
+
+### Changed
+- Corner trigger execution now supports relay-first behavior with optional local fallback when `nsd` is unavailable.
+
+### Documentation
+- README extended with IPC relay configuration and examples.
+- Added TODO entry for IPC relay integration and marked it done.
 
 ## [0.1.1] - 2026-03-08
 

@@ -11,6 +11,8 @@ Currently it's a work in progress and will change frequently.
   in a hot corner.
 - **Native Wayland Integration:** Uses `zwlr-layer-shell-v1` for precise
   trigger zone placement.
+- **Optional nsd Relay:** Corner triggers can be forwarded to `nsd` over the
+  local Unix Domain Socket instead of being executed directly by `h-corners`.
 - **Lightweight:** Minimal Python application with a small runtime footprint.
 
 ## Installation
@@ -75,6 +77,46 @@ Optional with detailed logs:
 Important config options in `hcorners.conf`:
 - `hit_size` (Global): minimum effective corner size (more reliable detection with small `size` values)
 - `verbose` (Global): detailed runtime logs without CLI flag
+- `[Daemon].enabled`: relay corner triggers to `nsd`
+- `[Daemon].fallback_to_local_command`: keep local execution as fallback when `nsd` is unavailable
+
+### Optional nsd relay
+
+If you want `nsd` to receive hot-corner triggers, enable the `[Daemon]` section:
+
+```ini
+[Daemon]
+enabled = true
+socket_path = /tmp/nsd.sock
+relay_action = hotcorner.trigger
+fallback_to_local_command = true
+```
+
+When enabled, `h-corners` sends a JSON IPC command to `nsd`. If relay fails and
+`fallback_to_local_command` is true, the local corner command is executed as before.
+
+Example relay message sent by `h-corners`:
+
+```json
+{
+  "src": "h-corners",
+  "type": "command",
+  "action": "hotcorner.trigger",
+  "payload": {
+    "corner": "top_left",
+    "name": "TopLeft",
+    "command": "notify-send \"h-corners\" \"TopLeft triggered\"",
+    "dwell_time": 500,
+    "triggered_at": 1711023030.123
+  }
+}
+```
+
+Minimal corner payload fields you can rely on in `nsd` handlers:
+- `payload.corner`
+- `payload.name`
+- `payload.command`
+- `payload.triggered_at`
 
 ## Development
 
@@ -92,6 +134,7 @@ Useful checks:
 ```bash
 python -m py_compile hcorners.py
 python -c "import cairo, pywayland; print('deps ok')"
+python -m pytest -q
 ```
 
 ## Troubleshooting
